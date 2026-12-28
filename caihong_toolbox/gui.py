@@ -177,7 +177,8 @@ def demo_snapshot():
                            'operation_mode': 'usb_power_delivery'},
                     'pumps': [{'name': 'sc8547-1-6f', 'online': 1, 'power_uw': 12300000},
                               {'name': 'sc8547-0-6f', 'online': 1, 'power_uw': 12200000}]},
-        'keyboard': {'available': True, 'pogo_attached': 0, 'pogo_touchpad': None, 'media_keys': 0,
+        'keyboard': {'available': True, 'pogo_attached': 0, 'pogo_touchpad': None,
+                     'pogo_media_keys': None, 'media_keys': 0,
                      'compensation_gate': 0, 'compensation_running': False, 'touchpad_target': None},
         'pen': {'connected': True, 'controller_available': True, 'scan_mode': 1,
                 'vibrator_request': 0, 'writing': None, 'feedback_available': True,
@@ -529,7 +530,7 @@ class Window(QMainWindow):
         layout.addWidget(self.keyboard_details)
         compensation = self.card(layout, '蓝牙 F4 自动兼容', '系统默认启用：蓝牙连接就绪后自动接管。标准 F 键优先时，单按 F4 保持触控板目标，Fn+F4 切换；图标优先时两者互换。磁吸时使用原有 Pogo 路径；不主动配对或重连。')
         compensation.addWidget(label('已知限制：按 F4 后仍有约 0.7 秒键盘端触控上报空档。后台退出时请求恢复触控板开启。', 'warning'))
-        settings = self.card(layout, '输入偏好', '媒体优先仅调整已适配蓝牙键盘的顶排；不覆盖桌面快捷键，不伪造输入。')
+        settings = self.card(layout, '输入偏好', '媒体优先对磁吸与蓝牙键盘的顶排均生效；不覆盖桌面快捷键，不伪造输入。')
         self.media = QCheckBox('标准 F 键优先，Fn 执行图标功能')
         self.media.setChecked(True)
         settings.addWidget(self.media)
@@ -1135,6 +1136,9 @@ class Window(QMainWindow):
                 available = battery.get('control_available', False)
             elif action == 'keyboard-touchpad':
                 available = keyboard.get('available') or keyboard.get('pogo_attached') == 1
+            elif action == 'keyboard-media':
+                available = keyboard.get('available', False) or (
+                    keyboard.get('pogo_attached') == 1 and keyboard.get('pogo_media_keys') is not None)
             elif action.startswith('keyboard-'):
                 available = keyboard.get('available', False)
             elif action == 'pen-writing':
