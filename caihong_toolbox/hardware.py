@@ -57,21 +57,33 @@ def is_caihong(paths):
         return False
 
 
+KEYBOARD_NAME = 'OnePlus Pad Pro Keyboard'
+# A fresh Bluetooth pairing can create the HOG uHID device before BlueZ has
+# read its PnP ID, so it shows up as 0005:0000:0000 and is recognised by the
+# kernel OnePlus HID support through its HID product name instead.
+KEYBOARD_IDENTITY = ('0005', '22d9', '3869')
+UNSET_PNP_IDENTITY = ('0005', '0000', '0000')
+KEYBOARD_HID_PREFIXES = ('0005:22D9:3869.', '0005:0000:0000.')
+
+
 def keyboard_nodes(paths):
     found = []
     for node in paths.path('/sys/class/input').glob('event*'):
         device = node / 'device'
-        if (text(device / 'id/bustype'), text(device / 'id/vendor'), text(device / 'id/product')) != ('0005', '22d9', '3869'):
+        identity = (text(device / 'id/bustype'), text(device / 'id/vendor'), text(device / 'id/product'))
+        if identity not in (KEYBOARD_IDENTITY, UNSET_PNP_IDENTITY):
             continue
         name = text(device / 'name') or ''
         if 'Touchpad' in name or 'Consumer Control' in name:
+            continue
+        if identity == UNSET_PNP_IDENTITY and name != KEYBOARD_NAME:
             continue
         address = (text(device / 'uniq') or '').upper()
         if not re.fullmatch(r'(?:[0-9A-F]{2}:){5}[0-9A-F]{2}', address):
             continue
         resolved = device.resolve()
         controls = [parent / 'oneplus' for parent in (resolved, *resolved.parents)
-                    if parent.name.startswith('0005:22D9:3869.')
+                    if parent.name.startswith(KEYBOARD_HID_PREFIXES)
                     and (parent / 'oneplus/f4_compensation').is_file()]
         if len(controls) == 1:
             found.append({'event': paths.path('/dev/input') / node.name,
@@ -208,14 +220,17 @@ def read_snapshot(paths=None):
         adapter['connected'] = False
         adapter['input_power_uw'] = None
     keyboard = {'available': False, 'media_keys': None, 'compensation_gate': None}
+    pogo = pogo_node(paths)
+    keyboard['pogo_attached'] = number(pogo / 'attached') if pogo else None
+    keyboard['pogo_touchpad'] = number(pogo / 'touchpad_enabled') if pogo else None
+    keyboard['pogo_media_keys'] = number(pogo / 'media_keys') if pogo else None
     nodes = keyboard_nodes(paths)
     if len(nodes) == 1:
         keyboard.update(available=True, address=nodes[0]['address'],
                         media_keys=number(nodes[0]['controls'] / 'media_keys'),
                         compensation_gate=number(nodes[0]['controls'] / 'f4_compensation'))
-    pogo = pogo_node(paths)
-    keyboard['pogo_attached'] = number(pogo / 'attached') if pogo else None
-    keyboard['pogo_touchpad'] = number(pogo / 'touchpad_enabled') if pogo else None
+    if keyboard['pogo_attached'] == 1 and keyboard['pogo_media_keys'] is not None:
+        keyboard['media_keys'] = keyboard['pogo_media_keys']
     pen = {'controller_available': False, 'scan_mode': None, 'vibrator_request': None}
     try:
         node = pen_controller(paths)
